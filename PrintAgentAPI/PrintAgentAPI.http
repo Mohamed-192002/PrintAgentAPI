@@ -1,0 +1,6 @@
+@PrintAgentAPI_HostAddress = http://localhost:5258
+
+GET {{PrintAgentAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
