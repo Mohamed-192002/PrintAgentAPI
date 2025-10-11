@@ -12,37 +12,63 @@ namespace PrintAgentAPI.Controllers
         {
             public string Data { get; set; }
         }
+
         [HttpPost]
-        public async Task<IActionResult> PrintAsync([FromBody] PrintRequest request)
+        public async Task<IActionResult> Print([FromBody] PrintRequest request)
         {
             try
             {
+                if (string.IsNullOrWhiteSpace(request?.Data))
+                    return BadRequest("Request body is empty or invalid.");
+
                 var parts = request.Data.Split('|');
                 if (parts.Length != 2)
-                    return BadRequest("Invalid format. Use 'pdfPath|printerName'");
+                    return BadRequest("Invalid format. Use 'base64Data|printerName'.");
 
-                string pdfPath = parts[0];
-                string printer = parts[1];
+                string base64Data = parts[0];
+                string printerName = parts[1];
+
+                byte[] pdfBytes;
+                try
+                {
+                    pdfBytes = Convert.FromBase64String(base64Data);
+                }
+                catch
+                {
+                    return BadRequest("Invalid Base64 data.");
+                }
+
+                string tempFilePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.pdf");
+                await System.IO.File.WriteAllBytesAsync(tempFilePath, pdfBytes);
 
                 ProcessStartInfo psi = new ProcessStartInfo
                 {
                     FileName = @"C:\Program Files\SumatraPDF\SumatraPDF.exe",
-                    Arguments = $"-print-to \"{printer}\" \"{pdfPath}\"",
+                    Arguments = $"-print-to \"{printerName}\" \"{tempFilePath}\"",
                     CreateNoWindow = true,
-                    UseShellExecute = false
+                    UseShellExecute = false,
+                    WindowStyle = ProcessWindowStyle.Hidden
                 };
+
                 await Task.Run(() =>
                 {
                     using (Process process = Process.Start(psi))
                     {
-                        process.WaitForExit(500);
+                        process.WaitForExit();
                     }
                 });
-                return Ok("Printing started successfully!");
+
+                try { System.IO.File.Delete(tempFilePath); } catch { }
+
+                return Ok("✅ Printing started successfully!");
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = "Error while trying to print the PDF using SumatraPDF.", error = ex.Message });
+                return BadRequest(new
+                {
+                    message = "❌ Error while trying to print the PDF.",
+                    error = ex.Message
+                });
             }
         }
     }
