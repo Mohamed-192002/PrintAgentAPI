@@ -26,11 +26,11 @@ namespace PrintAgentAPI.Controllers
             try
             {
                 if (string.IsNullOrWhiteSpace(request?.Data))
-                    return BadRequest("Request body is empty or invalid.");
+                    return BadRequest(new { message = "❌ Request body is empty or invalid." });
 
                 var parts = request.Data.Split('|');
                 if (parts.Length != 2)
-                    return BadRequest("Invalid format. Use 'base64Data|printerName'.");
+                    return BadRequest(new { message = "❌ Invalid format. Use 'base64Data|printerName'." });
 
                 string base64Data = parts[0];
                 string printerName = parts[1];
@@ -42,7 +42,7 @@ namespace PrintAgentAPI.Controllers
                 }
                 catch
                 {
-                    return BadRequest("Invalid Base64 data.");
+                    return BadRequest(new { message = "❌ Invalid Base64 data." });
                 }
 
                 // حفظ الـ PDF مؤقتًا
@@ -53,7 +53,10 @@ namespace PrintAgentAPI.Controllers
                 string originalExePath = Path.Combine(_env.WebRootPath, "SumatraPDF", "SumatraPDF.exe");
 
                 if (!System.IO.File.Exists(originalExePath))
-                    return BadRequest($"SumatraPDF.exe not found at {originalExePath}"); 
+                    return BadRequest(new { message = $"❌ SumatraPDF.exe not found at {originalExePath}" });
+
+                if (!PrinterExists(printerName))
+                    return BadRequest(new { message = $"❌ Printer '{printerName}' is not installed on this machine." });
 
                 var psi = new ProcessStartInfo
                 {
@@ -64,9 +67,6 @@ namespace PrintAgentAPI.Controllers
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
 
-                if (!PrinterExists(printerName))
-                    return BadRequest($"Printer '{printerName}' is not installed on this machine.");
-
                 await Task.Run(() =>
                 {
                     using (Process process = Process.Start(psi))
@@ -74,7 +74,8 @@ namespace PrintAgentAPI.Controllers
                         process.WaitForExit();
                     }
                 });
-                return Ok("✅ Printing started successfully!");
+
+                return Ok(new { message = "✅ Printing started successfully!" });
             }
             catch (Exception ex)
             {
@@ -85,6 +86,7 @@ namespace PrintAgentAPI.Controllers
                 });
             }
         }
+
 
         bool PrinterExists(string printerName)
         {
