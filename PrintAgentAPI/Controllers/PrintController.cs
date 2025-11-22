@@ -1,6 +1,6 @@
-﻿using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
+using System.Drawing.Printing;
 
 namespace PrintAgentAPI.Controllers
 {
@@ -8,9 +8,16 @@ namespace PrintAgentAPI.Controllers
     [ApiController]
     public class PrintController : ControllerBase
     {
+        private readonly IWebHostEnvironment _env;
+
+        public PrintController(IWebHostEnvironment env)
+        {
+            _env = env;
+        }
+
         public class PrintRequest
         {
-            public string Data { get; set; }
+            public string Data { get; set; } // base64|printerName
         }
 
         [HttpPost]
@@ -38,17 +45,27 @@ namespace PrintAgentAPI.Controllers
                     return BadRequest("Invalid Base64 data.");
                 }
 
-                string tempFilePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.pdf");
-                await System.IO.File.WriteAllBytesAsync(tempFilePath, pdfBytes);
+                // حفظ الـ PDF مؤقتًا
+                string tempPdfPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.pdf");
+                await System.IO.File.WriteAllBytesAsync(tempPdfPath, pdfBytes);
 
-                ProcessStartInfo psi = new ProcessStartInfo
+                // مسار SumatraPDF داخل المشروع
+                string originalExePath = Path.Combine(_env.WebRootPath, "SumatraPDF", "SumatraPDF.exe");
+
+                if (!System.IO.File.Exists(originalExePath))
+                    return BadRequest($"SumatraPDF.exe not found at {originalExePath}"); 
+
+                var psi = new ProcessStartInfo
                 {
-                    FileName = @"C:\Program Files\SumatraPDF\SumatraPDF.exe",
-                    Arguments = $"-print-to \"{printerName}\" \"{tempFilePath}\"",
+                    FileName = originalExePath,
+                    Arguments = $"-print-to \"{printerName}\" \"{tempPdfPath}\"",
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
+
+                if (!PrinterExists(printerName))
+                    return BadRequest($"Printer '{printerName}' is not installed on this machine.");
 
                 await Task.Run(() =>
                 {
@@ -57,9 +74,6 @@ namespace PrintAgentAPI.Controllers
                         process.WaitForExit();
                     }
                 });
-
-                try { System.IO.File.Delete(tempFilePath); } catch { }
-
                 return Ok("✅ Printing started successfully!");
             }
             catch (Exception ex)
@@ -71,5 +85,16 @@ namespace PrintAgentAPI.Controllers
                 });
             }
         }
+
+        bool PrinterExists(string printerName)
+        {
+            foreach (string installedPrinter in PrinterSettings.InstalledPrinters)
+            {
+                if (installedPrinter.Equals(printerName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
     }
+
 }
