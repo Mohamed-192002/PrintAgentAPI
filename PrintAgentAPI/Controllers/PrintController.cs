@@ -49,14 +49,22 @@ namespace PrintAgentAPI.Controllers
                     UseShellExecute = false,
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
-
-                await Task.Run(() =>
+                try
                 {
-                    using (Process process = Process.Start(psi))
+                    await Task.Run(() =>
                     {
-                        process.WaitForExit();
-                    }
-                });
+                        using (Process process = Process.Start(psi))
+                        {
+                            process.WaitForExit();
+                        }
+                    });
+
+                }
+                catch (Exception)
+                {
+
+                    return BadRequest("some error!");
+                }
 
                 try { System.IO.File.Delete(tempFilePath); } catch { }
 
